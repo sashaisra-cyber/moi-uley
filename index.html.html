@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мой улей — мини-приложение</title>
+<style>
+:root{--ink:#283323;--muted:#66715f;--paper:#fffdf6;--panel:#fff;--line:#e7dfc8;--gold:#e5ad35;--green:#638b4b;--soft:#f5efdD;--blue:#8eb8cf}
+*{box-sizing:border-box}body{margin:0;background:#f4f1e7;color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:#344a2e;color:white;padding:22px 18px;text-align:center}header h1{margin:0;font-size:clamp(25px,5vw,36px)}header p{margin:6px 0 0;color:#e5eddb}
+main{max-width:1100px;margin:20px auto;padding:0 14px 40px;display:grid;grid-template-columns: minmax(0,1.05fr) minmax(300px,.95fr);gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 3px 14px #51401a0b}
+h2{font-size:20px;margin:0 0 14px}h3{font-size:17px;margin:0 0 8px}
+.controls{display:grid;gap:15px}.control label{display:flex;justify-content:space-between;gap:10px;font-weight:650}.control output{color:#8a6214;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#bd8a24;margin:8px 0 0}
+.small{color:var(--muted);font-size:13px}.visual{display:flex;flex-direction:column;align-items:center;gap:10px;background:#fbf8ec;border-radius:14px;padding:14px}
+svg{max-width:100%;height:auto}.jar{width:100%;max-width:370px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;width:100%}.stat{background:white;border:1px solid var(--line);border-radius:12px;padding:10px}.stat span{display:block;color:var(--muted);font-size:12px}.stat strong{font-size:21px;font-variant-numeric:tabular-nums}
+.buttons{display:flex;flex-wrap:wrap;gap:9px;margin-top:15px}button{border:0;border-radius:11px;padding:11px 15px;font-weight:700;font-size:14px;cursor:pointer;background:#e9dfc5;color:#39422f}button.primary{background:#496d3b;color:white}button:focus-visible,input:focus-visible{outline:3px solid #8eb8cf;outline-offset:2px}
+.notice{background:#f8f2dc;border-left:4px solid var(--gold);padding:10px 12px;border-radius:8px;color:#62512a;font-size:13px;margin-top:12px}
+#compare,#chart{display:none;margin-top:16px}.compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.compare-box{border:1px solid var(--line);border-radius:12px;padding:12px}.compare-box label{display:block;font-weight:650}.compare-box input{width:100%;accent-color:#bd8a24}.compare-box strong{font-size:21px}
+canvas{width:100%;height:250px;display:block;background:#fff;border:1px solid var(--line);border-radius:12px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:0 15px 25px}
+@media(max-width:760px){main{grid-template-columns:1fr}.visual{order:-1}.compare-grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><h1>🐝 Мой улей</h1><p>Меняй числа и наблюдай, как меняется запас мёда</p></header>
+<main>
+<section class="card">
+<h2>Настройки моего улья</h2>
+<div class="controls">
+ <div class="control"><label for="capacity">Размер улья <output id="capacityVal">800 ячеек</output></label><input id="capacity" type="range" min="100" max="2000" step="50" value="800"><div class="small">Сколько всего места есть для мёда. В этой простой модели одна ячейка вмещает одну порцию.</div></div>
+ <div class="control"><label for="stock">Запас мёда сейчас <output id="stockVal">350 порций</output></label><input id="stock" type="range" min="0" max="800" step="10" value="350"></div>
+ <div class="control"><label for="incoming">Приход мёда за день <output id="incomingVal">20 порций</output></label><input id="incoming" type="range" min="0" max="100" step="1" value="20"></div>
+ <div class="control"><label for="outgoing">Расход мёда за день <output id="outgoingVal">30 порций</output></label><input id="outgoing" type="range" min="0" max="100" step="1" value="30"></div>
+ <div class="control"><label for="days">Сколько дней посмотреть <output id="daysVal">30 дней</output></label><input id="days" type="range" min="1" max="120" step="1" value="30"></div>
+</div>
+<div class="buttons">
+ <button class="primary" id="reset">↺ Начать сначала</button>
+ <button id="compareBtn">⇄ Сравнить два улья</button>
+ <button id="chartBtn">▥ Показать график</button>
+</div>
+<div class="notice">Правило расчёта: каждый день к запасу прибавляется приход и вычитается расход. Запас не может быть меньше нуля или больше размера улья.</div>
+</section>
+<section class="card">
+<h2>Что происходит в улье?</h2>
+<div class="visual">
+<svg class="jar" viewBox="0 0 360 245" role="img" aria-label="Рисунок улья с ячейками, заполненными мёдом">
+ <path d="M75 73 Q180 5 285 73 L270 91 H90Z" fill="#b87936" stroke="#815329" stroke-width="5"/>
+ <rect x="91" y="88" width="178" height="126" rx="13" fill="#f3c45b" stroke="#815329" stroke-width="5"/>
+ <path d="M101 101H259V201H101Z" fill="#fff1b7"/>
+ <g id="cells" stroke="#d19a32" stroke-width="2" fill="#f9df8b">
+  <path d="M108 112l12-7 12 7v14l-12 7-12-7z M132 112l12-7 12 7v14l-12 7-12-7z M156 112l12-7 12 7v14l-12 7-12-7z M180 112l12-7 12 7v14l-12 7-12-7z M204 112l12-7 12 7v14l-12 7-12-7z M228 112l12-7 12 7v14l-12 7-12-7z
+  M120 135l12-7 12 7v14l-12 7-12-7z M144 135l12-7 12 7v14l-12 7-12-7z M168 135l12-7 12 7v14l-12 7-12-7z M192 135l12-7 12 7v14l-12 7-12-7z M216 135l12-7 12 7v14l-12 7-12-7z
+  M108 158l12-7 12 7v14l-12 7-12-7z M132 158l12-7 12 7v14l-12 7-12-7z M156 158l12-7 12 7v14l-12 7-12-7z M180 158l12-7 12 7v14l-12 7-12-7z M204 158l12-7 12 7v14l-12 7-12-7z M228 158l12-7 12 7v14l-12 7-12-7z"/>
+ </g>
+ <rect x="154" y="214" width="52" height="10" rx="3" fill="#815329"/><path d="M180 224v8" stroke="#815329" stroke-width="4"/>
+ <text x="180" y="25" text-anchor="middle" font-size="13" fill="#5b4528" font-weight="700">МОЙ УЛЕЙ</text>
+</svg>
+<div style="width:100%;max-width:370px"><div style="display:flex;justify-content:space-between;font-size:13px"><b>Заполнено мёдом</b><span id="fillText">44%</span></div><div style="height:13px;background:#eadfbd;border-radius:20px;overflow:hidden;margin-top:5px"><div id="fillBar" style="height:100%;width:44%;background:#e5ad35;border-radius:20px"></div></div></div>
+<div class="stats">
+ <div class="stat"><span>Мёда останется</span><strong id="remaining">50</strong></div>
+ <div class="stat"><span>Заполненность</span><strong id="percent">44%</strong></div>
+ <div class="stat"><span>Изменение за день</span><strong id="change">−10</strong></div>
+ <div class="stat"><span>Хватит примерно</span><strong id="lasts">35 дней</strong></div>
+</div>
+<p class="small" id="explain" style="margin:0;text-align:center">Расчёт на выбранное число дней.</p>
+</div>
+<div id="compare" class="card" style="background:#fbf8ec">
+ <h3>Сравним два улья</h3><p class="small">У обоих ульев одинаковые приход и расход. Меняй размер и начальный запас второго улья.</p>
+ <div class="compare-grid">
+  <div class="compare-box"><b>Улей 1</b><p class="small">Текущие настройки</p><strong id="firstResult">50</strong><div class="small">порций останется</div></div>
+  <div class="compare-box"><b>Улей 2</b>
+   <label for="cap2">Размер: <span id="cap2v">1000</span></label><input id="cap2" type="range" min="100" max="2000" step="50" value="1000">
+   <label for="stock2">Начальный запас: <span id="stock2v">350</span></label><input id="stock2" type="range" min="0" max="1000" step="10" value="350">
+   <strong id="secondResult">50</strong><div class="small">порций останется</div>
+  </div>
+ </div><p id="compareText" class="small"></p>
+</div>
+<div id="chart" class="card" style="background:#fbf8ec"><h3>Как меняется запас мёда</h3><canvas id="plot" width="700" height="260"></canvas><p class="small">По горизонтали — дни. По вертикали — сколько порций мёда осталось.</p></div>
+</section>
+</main>
+<footer>Учебная математическая модель. Все числа условные и нужны для экспериментов.</footer>
+<script>
+(function () {
+  "use strict";
+  const get = (id) => document.getElementById(id);
+  const mainIds = ["capacity", "stock", "incoming", "outgoing", "days"];
+  const defaults = { capacity: 800, stock: 350, incoming: 20, outgoing: 30, days: 30 };
+
+  function number(id) { return Number(get(id).value); }
+
+  function simulate(capacity, stock, incoming, outgoing, days) {
+    let amount = Math.min(capacity, stock);
+    const points = [amount];
+    let emptyDay = amount === 0 ? 0 : null;
+    for (let day = 1; day <= days; day++) {
+      amount = Math.max(0, Math.min(capacity, amount + incoming - outgoing));
+      points.push(amount);
+      if (amount === 0 && emptyDay === null) emptyDay = day;
+    }
+    return { amount, points, emptyDay };
+  }
+
+  function updateCompare() {
+    const days = number("days");
+    const incoming = number("incoming");
+    const outgoing = number("outgoing");
+    const first = simulate(number("capacity"), number("stock"), incoming, outgoing, days);
+    const capacity2 = number("cap2");
+    get("stock2").max = String(capacity2);
+    if (number("stock2") > capacity2) get("stock2").value = String(capacity2);
+    const second = simulate(capacity2, number("stock2"), incoming, outgoing, days);
+
+    get("cap2v").textContent = capacity2 + " ячеек";
+    get("stock2v").textContent = number("stock2") + " порций";
+    get("firstResult").textContent = first.amount;
+    get("secondResult").textContent = second.amount;
+    get("compareText").textContent =
+      first.amount === second.amount
+        ? "За этот срок в обоих ульях осталось одинаковое количество мёда."
+        : (first.amount > second.amount
+          ? "В первом улье осталось больше мёда."
+          : "Во втором улье осталось больше мёда.");
+  }
+
+  function drawChart(points) {
+    const canvas = get("plot");
+    const ctx = canvas.getContext("2d");
+    const width = canvas.width, height = canvas.height;
+    const pad = { left: 48, right: 16, top: 18, bottom: 34 };
+    ctx.clearRect(0, 0, width, height);
+
+    let maxValue = Math.max(10, ...points);
+    maxValue = Math.ceil(maxValue / 50) * 50;
+    ctx.strokeStyle = "#ddd5c1";
+    ctx.fillStyle = "#66715f";
+    ctx.lineWidth = 1;
+    ctx.font = "12px system-ui";
+
+    for (let i = 0; i <= 4; i++) {
+      const y = pad.top + (height - pad.top - pad.bottom) * i / 4;
+      ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(width - pad.right, y); ctx.stroke();
+      ctx.fillText(String(Math.round(maxValue * (1 - i / 4))), 7, y + 4);
+      const x = pad.left + (width - pad.left - pad.right) * i / 4;
+      ctx.fillText(String(Math.round((points.length - 1) * i / 4)), x - 4, height - 9);
+    }
+
+    ctx.strokeStyle = "#c58a1b";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    points.forEach((value, index) => {
+      const x = pad.left + (width - pad.left - pad.right) * index / Math.max(1, points.length - 1);
+      const y = height - pad.bottom - (height - pad.top - pad.bottom) * value / maxValue;
+      if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+
+  function update() {
+    const capacity = number("capacity");
+    get("stock").max = String(capacity);
+    if (number("stock") > capacity) get("stock").value = String(capacity);
+
+    const stock = number("stock");
+    const incoming = number("incoming");
+    const outgoing = number("outgoing");
+    const days = number("days");
+
+    get("capacityVal").textContent = capacity + " ячеек";
+    get("stockVal").textContent = stock + " порций";
+    get("incomingVal").textContent = incoming + " порций";
+    get("outgoingVal").textContent = outgoing + " порций";
+    get("daysVal").textContent = days + " дней";
+
+    const result = simulate(capacity, stock, incoming, outgoing, days);
+    const percent = capacity > 0 ? Math.round(result.amount / capacity * 100) : 0;
+    const dailyChange = incoming - outgoing;
+
+    get("remaining").textContent = result.amount;
+    get("percent").textContent = percent + "%";
+    get("change").textContent = (dailyChange > 0 ? "+" : "") + dailyChange;
+    get("fillText").textContent = percent + "%";
+    get("fillBar").style.width = percent + "%";
+
+    const dailyLoss = outgoing - incoming;
+    get("lasts").textContent = dailyLoss > 0
+      ? Math.ceil(stock / dailyLoss) + " дней"
+      : "запас не убывает";
+
+    get("explain").textContent = result.emptyDay !== null
+      ? (result.emptyDay === 0 ? "В улье пока нет мёда." : "Запас закончится на " + result.emptyDay + "-й день.")
+      : (dailyChange > 0
+        ? "Запас растёт, пока в улье есть свободное место."
+        : dailyChange < 0
+          ? "Запас уменьшается каждый день."
+          : "Запас не меняется.");
+
+    if (get("compare").style.display === "block") updateCompare();
+    if (get("chart").style.display === "block") drawChart(result.points);
+  }
+
+  function listen(id, handler) {
+    const element = get(id);
+    element.addEventListener("input", handler);
+    element.addEventListener("change", handler);
+  }
+
+  mainIds.forEach((id) => listen(id, update));
+
+  listen("cap2", updateCompare);
+  listen("stock2", updateCompare);
+
+  get("reset").addEventListener("click", function () {
+    mainIds.forEach((id) => { get(id).value = String(defaults[id]); });
+    get("compare").style.display = "none";
+    get("chart").style.display = "none";
+    get("compareBtn").textContent = "⇄ Сравнить два улья";
+    get("chartBtn").textContent = "▥ Показать график";
+    update();
+  });
+
+  get("compareBtn").addEventListener("click", function () {
+    const show = get("compare").style.display !== "block";
+    get("compare").style.display = show ? "block" : "none";
+    get("compareBtn").textContent = show ? "Скрыть сравнение" : "⇄ Сравнить два улья";
+    if (show) updateCompare();
+  });
+
+  get("chartBtn").addEventListener("click", function () {
+    const show = get("chart").style.display !== "block";
+    get("chart").style.display = show ? "block" : "none";
+    get("chartBtn").textContent = show ? "Скрыть график" : "▥ Показать график";
+    if (show) update();
+  });
+
+  update();
+})();
+</script>
+</body></html>
